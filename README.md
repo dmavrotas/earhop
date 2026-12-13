@@ -2,7 +2,16 @@
 
 A native macOS menu bar app for headphones: noise control, volume, battery and multipoint device switching.
 
-**Status:** research. There is no app to run yet.
+**Status:** skeleton. The app runs with made-up data and does not talk to headphones yet.
+
+## Run
+
+Needs macOS 15 or later and Xcode 16 or later.
+
+```sh
+swift test
+./scripts/build-app.sh && open build/EarHop.app
+```
 
 ## Scope
 

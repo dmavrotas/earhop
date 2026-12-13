@@ -1,0 +1,38 @@
+import Foundation
+
+public enum DriverError: Error, Equatable, LocalizedError {
+    case notConnected
+    case timeout
+    case connectionLimitReached(Int)
+    case unknownDevice
+    case unsupported
+
+    public var errorDescription: String? {
+        switch self {
+        case .notConnected: String(localized: "The headphones are not connected.")
+        case .timeout: String(localized: "The headphones did not answer in time.")
+        case .connectionLimitReached(let limit):
+            String(localized: "Only \(limit) devices can be connected. Disconnect one first.")
+        case .unknownDevice: String(localized: "That device is no longer paired.")
+        case .unsupported: String(localized: "These headphones don't support that.")
+        }
+    }
+}
+
+/// One implementation per vendor protocol. The UI depends only on this.
+///
+/// Every call must honour cancellation and give up with ``DriverError/timeout``
+/// rather than wait forever. A driver releases its link when deallocated.
+public protocol HeadphoneDriver: Sendable {
+    /// Yields whenever the device changes by itself: battery, mode, sources or link.
+    func changes() async -> AsyncStream<Void>
+    func state() async throws -> HeadphoneState
+    func setVolume(_ volume: Double) async throws
+    func setNoiseMode(_ mode: NoiseMode) async throws
+    func setSpatialAudio(_ setting: SpatialAudio) async throws
+    func connect(deviceID: PairedDevice.ID) async throws
+    /// Disconnecting this Mac may drop the link before any reply; that is success.
+    func disconnect(deviceID: PairedDevice.ID) async throws
+    /// Re-establishes the link between this Mac and the headphones.
+    func reconnect() async throws
+}
