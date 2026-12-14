@@ -6,8 +6,9 @@ let package = Package(
     platforms: [.macOS(.v15)],
     targets: [
         .target(name: "EarHopCore"),
-        .executableTarget(name: "EarHop", dependencies: ["EarHopCore"]),
-        .executableTarget(name: "EarHopProbe", dependencies: ["EarHopCore"]),
+        .target(name: "EarHopBluetooth", dependencies: ["EarHopCore"]),
+        .executableTarget(name: "EarHop", dependencies: ["EarHopCore", "EarHopBluetooth"]),
+        .executableTarget(name: "EarHopProbe", dependencies: ["EarHopCore", "EarHopBluetooth"]),
         .testTarget(name: "EarHopCoreTests", dependencies: ["EarHopCore"]),
     ]
 )

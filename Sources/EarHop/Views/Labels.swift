@@ -33,6 +33,7 @@ extension PairedDevice {
         case .mac: "laptopcomputer"
         case .phone: "iphone"
         case .tablet: "ipad"
+        case .other: "desktopcomputer"
         }
     }
 

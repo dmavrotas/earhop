@@ -10,5 +10,7 @@
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>15.0</string>
     <key>LSUIElement</key><true/>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>EarHop reads your headphones' battery, noise mode and connected devices.</string>
 </dict>
 </plist>

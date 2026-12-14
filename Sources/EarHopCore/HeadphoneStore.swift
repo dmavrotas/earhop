@@ -57,6 +57,7 @@ public final class HeadphoneStore {
         session += 1
         self.driver = driver
         listener?.cancel()
+        refreshTask?.cancel()
         refreshTask = nil
         phase = .loading
         volume = nil

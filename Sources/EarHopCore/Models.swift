@@ -21,6 +21,7 @@ public struct PairedDevice: Sendable, Hashable, Identifiable {
         case mac
         case phone
         case tablet
+        case other
     }
 
     public let id: String
@@ -48,4 +49,6 @@ public struct HeadphoneState: Sendable, Equatable {
     public var volume: Double?
     public var maxConnections: Int
     public var devices: [PairedDevice]
+    /// False while a driver can only read.
+    public var canControl = true
 }
