@@ -92,3 +92,7 @@ QuietComfort Headphones (`0x4075`, firmware 1.0.6-80+f5f219b), read with `script
 - Subscribing with `[9.2]` SETGET `[1, block bitmap]` is accepted. Not yet confirmed that a button press is then announced.
 - Not tested yet: connect and disconnect.
 - Reopening a channel just after closing it can succeed but never deliver data. The driver drops it after 2 s and retries. A read takes about 0.6 s normally and 3.8 s in that case.
+
+## Battery use (2026-12-15)
+
+Installed app, popover closed: between 0.1 s and 0.5 s of CPU per minute after launch, energy impact 0.1 to 0.8 in `top`, no sleep assertions. No polling; the app waits for notifications. Not measured: the effect on the headphones' battery of keeping the RFCOMM channel open.

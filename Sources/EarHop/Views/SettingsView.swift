@@ -1,4 +1,5 @@
 import EarHopCore
+import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
@@ -17,11 +18,36 @@ struct SettingsView: View {
 private struct GeneralSettings: View {
     @AppStorage("showBatteryInMenuBar") private var showBattery = false
 
+    @State private var launchesAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var loginError: String?
+
     var body: some View {
         Form {
+            Toggle("Launch at login", isOn: Binding(get: { launchesAtLogin }, set: setLaunchAtLogin))
+            if let loginError {
+                Text(loginError)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
             Toggle("Show battery percentage in the menu bar", isOn: $showBattery)
         }
         .formStyle(.grouped)
+        // The user may have changed it in System Settings meanwhile.
+        .onAppear { launchesAtLogin = SMAppService.mainApp.status == .enabled }
+    }
+
+    private func setLaunchAtLogin(_ enabled: Bool) {
+        loginError = nil
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+        } catch {
+            loginError = error.localizedDescription
+        }
+        launchesAtLogin = SMAppService.mainApp.status == .enabled
     }
 }
 

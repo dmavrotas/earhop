@@ -4,7 +4,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 swift build -c release --product EarHopProbe
-app=build/EarHopProbe.app
+app=.build/apps/EarHopProbe.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
 cp "$(swift build -c release --show-bin-path)/EarHopProbe" "$app/Contents/MacOS/"
