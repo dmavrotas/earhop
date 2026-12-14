@@ -3,6 +3,8 @@ import Foundation
 /// Carries requests to the headphones. Implementations time out and honour cancellation.
 public protocol BMAPTransport: Sendable {
     func ask(_ request: BMAP.Request) async throws -> BMAP.Packet
+    /// For requests answered by several packets: returns those before the final one.
+    func askAll(_ request: BMAP.Request) async throws -> [BMAP.Packet]
     /// Yields when the headphones speak unprompted or the link drops.
     func changes() async -> AsyncStream<Void>
 }
@@ -29,12 +31,13 @@ public struct BoseDriver: HeadphoneDriver {
             devices.append(PairedDevice(info))
         }
         let name = try await read(.productName) { String(decoding: $0.dropFirst(), as: UTF8.self) }
-        let mode = try await currentMode()
+        let modes = try await modes()
+        let slot = try await currentSlot()
         return HeadphoneState(
             name: name ?? "Bose Headphones",
             batteryPercent: try await read(.battery, BMAP.battery),
-            noiseModes: [.quiet, .aware],
-            noiseMode: mode,
+            noiseModes: modes,
+            noiseMode: modes.first { $0.id == slot },
             spatialAudio: nil,
             volume: nil,
             maxConnections: 2,
@@ -45,11 +48,13 @@ public struct BoseDriver: HeadphoneDriver {
 
     public func setVolume(_ volume: Double) async throws { throw DriverError.unsupported }
     public func setNoiseMode(_ mode: NoiseMode) async throws {
+        // Only slots the headphones themselves list may be written.
+        guard try await modes().contains(where: { $0.id == mode.id }) else { throw DriverError.unsupported }
         let reply = try await transport.ask(.selectMode(mode))
         guard reply.operator != .error else { throw DriverError.unsupported }
         // The headphones only acknowledge, then apply it a moment later.
         for _ in 0..<10 {
-            if try await currentMode() == mode { return }
+            if try await currentSlot() == mode.id { return }
             try await Task.sleep(for: .milliseconds(200))
         }
         throw DriverError.timeout
@@ -62,10 +67,16 @@ public struct BoseDriver: HeadphoneDriver {
         _ = try await transport.ask(.battery)
     }
 
-    /// `nil` for the user's custom modes.
-    private func currentMode() async throws -> NoiseMode? {
-        let slot = try await read(.noiseMode) { $0.first }
-        return NoiseMode.allCases.first { $0.bmapIndex == slot }
+    private func modes() async throws -> [NoiseMode] {
+        let slots = try await transport.askAll(.allModes).compactMap { BMAP.modeSlot($0.payload) }
+        // A slot can arrive twice if it changes during the dump; the later one wins.
+        let bySlot = Dictionary(slots.map { ($0.mode.id, $0) }, uniquingKeysWith: { _, newer in newer })
+        let modes = bySlot.values.filter(\.isInUse).map(\.mode).sorted { $0.id < $1.id }
+        return modes.isEmpty ? [.quiet, .aware] : modes
+    }
+
+    private func currentSlot() async throws -> UInt8? {
+        try await read(.noiseMode) { $0.first }
     }
 
     /// `nil` when the headphones decline or send something we can't parse.

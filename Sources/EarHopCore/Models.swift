@@ -1,9 +1,16 @@
-/// A listening mode offered by the headphones.
-public enum NoiseMode: String, Sendable, CaseIterable, Identifiable {
-    case quiet
-    case aware
+/// A listening mode offered by the headphones: a built-in one or one the user set up.
+public struct NoiseMode: Sendable, Hashable, Identifiable {
+    /// The slot the headphones keep it in.
+    public let id: UInt8
+    public let name: String
 
-    public var id: Self { self }
+    public init(id: UInt8, name: String) {
+        self.id = id
+        self.name = name
+    }
+
+    public static let quiet = NoiseMode(id: 0, name: "Quiet")
+    public static let aware = NoiseMode(id: 1, name: "Aware")
 }
 
 /// Spatial audio setting. Only some models have it.

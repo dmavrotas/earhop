@@ -61,12 +61,23 @@ public enum BMAP {
             Request(4, 5, address.bytes)
         }
 
-        /// Switches to a built-in mode, with the headphones' voice announcement.
+        /// Asks for the settings of every listening mode; one reply arrives per mode.
+        public static let allModes = Request(31, 1, op: .start)
+
+        /// Asks the headphones to report changes in these blocks, for this connection only.
+        public static func subscribe(toBlocks blocks: [UInt8]) -> Request {
+            let bitmap = blocks.reduce(UInt32(0)) { $0 | 1 << UInt32($1) }
+            return Request(9, 2, [1] + withUnsafeBytes(of: bitmap.bigEndian, Array.init), op: .setGet)
+        }
+
+        /// Switches to a listening mode, with the headphones' voice announcement.
         public static func selectMode(_ mode: NoiseMode) -> Request {
-            Request(31, 3, [mode.bmapIndex, 1], op: .start)
+            Request(31, 3, [mode.id, 1], op: .start)
         }
 
         var isRead: Bool { op == .get }
+        /// Answered by many packets, ending with a result.
+        var isDump: Bool { block == 31 && function == 1 }
 
         public var bytes: Data {
             Data([block, function, op.rawValue, UInt8(payload.count)] + payload)
@@ -95,16 +106,6 @@ public enum BMAP {
                 buffer.removeFirst(end)
             }
             return packets
-        }
-    }
-}
-
-extension NoiseMode {
-    /// Slot of the built-in mode. Higher slots are the user's custom modes.
-    var bmapIndex: UInt8 {
-        switch self {
-        case .quiet: 0
-        case .aware: 1
         }
     }
 }

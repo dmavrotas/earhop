@@ -112,7 +112,7 @@ private struct NoiseControlView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionTitle(text: "Noise Control")
-            HStack(spacing: 0) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: min(state.noiseModes.count, 4))) {
                 ForEach(state.noiseModes) { mode in
                     let selected = mode == (store.pendingNoiseMode ?? state.noiseMode)
                     Button {
