@@ -76,3 +76,15 @@ Bose first. Sony and Sennheiser adapters stay marked untested until a contributo
 2. Core: `HeadphoneDriver` protocol, capability model, BMAP codec, tests against recorded frames and a fake device.
 3. UI: SwiftUI `MenuBarExtra`: connected devices (connect/disconnect), noise modes, battery, volume.
 4. Release: MIT license, signed and notarized builds, name without vendor trademarks.
+
+## Probe results (2026-12-15)
+
+QuietComfort Headphones (`0x4075`, firmware 1.0.6-80+f5f219b), read with `scripts/probe.sh`.
+
+- RFCOMM works from a sandboxed app with `com.apple.security.device.bluetooth`. The serial port service advertised channel 9.
+- Vendor ID `0x009E` is in the Device ID SDP record (`0x1200`, attribute `0x0201`).
+- Battery `[2.2]`: first byte is the percentage. Noise mode `[31.3]`: 0 = Quiet, 1 = Aware, higher slots are custom modes.
+- Device list `[4.4]`: flags byte (`03` with two connected), then 6-byte addresses.
+- Device info `[4.5]`: address, status, 2 unknown bytes, name. Status bit 0 = connected, bit 1 = the device asking.
+- Audio source `[5.1]`: bytes 0-1 supported sources, byte 2 active type (1 = Bluetooth), then the address.
+- Not tested yet: any write (mode switch, connect, disconnect).
