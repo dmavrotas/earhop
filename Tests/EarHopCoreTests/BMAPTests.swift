@@ -7,7 +7,7 @@ struct BMAPTests {
     private let mac = MACAddress([0x0A, 0x1B, 0x2C, 0x3D, 0x4E, 0x5F])!
 
     @Test func everyReadRequestUsesTheGetOperator() {
-        let requests: [BMAP.ReadRequest] = [
+        let requests: [BMAP.Request] = [
             .firmware, .productName, .battery, .noiseMode, .multipoint, .pairedDevices, .audioSource,
             .deviceInfo(mac),
         ]
@@ -15,9 +15,14 @@ struct BMAPTests {
     }
 
     @Test func encodesRequests() {
-        #expect(Array(BMAP.ReadRequest.battery.bytes) == [0x02, 0x02, 0x01, 0x00])
-        #expect(Array(BMAP.ReadRequest.noiseMode.bytes) == [0x1F, 0x03, 0x01, 0x00])
-        #expect(Array(BMAP.ReadRequest.deviceInfo(mac).bytes) == [0x04, 0x05, 0x01, 0x06, 0x0A, 0x1B, 0x2C, 0x3D, 0x4E, 0x5F])
+        #expect(Array(BMAP.Request.battery.bytes) == [0x02, 0x02, 0x01, 0x00])
+        #expect(Array(BMAP.Request.noiseMode.bytes) == [0x1F, 0x03, 0x01, 0x00])
+        #expect(Array(BMAP.Request.deviceInfo(mac).bytes) == [0x04, 0x05, 0x01, 0x06, 0x0A, 0x1B, 0x2C, 0x3D, 0x4E, 0x5F])
+    }
+
+    @Test func theOnlyWriteSwitchesBetweenPresetModes() {
+        #expect(Array(BMAP.Request.selectMode(.quiet).bytes) == [0x1F, 0x03, 0x05, 0x02, 0x00, 0x01])
+        #expect(Array(BMAP.Request.selectMode(.aware).bytes) == [0x1F, 0x03, 0x05, 0x02, 0x01, 0x01])
     }
 
     @Test func decodesPacketsSplitAcrossReads() {

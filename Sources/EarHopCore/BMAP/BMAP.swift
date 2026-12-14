@@ -34,32 +34,42 @@ public enum BMAP {
         }
     }
 
-    /// A request that only reads. There is deliberately no way to build one that writes.
-    public struct ReadRequest: Sendable {
+    /// Everything the app can send. The private initialiser keeps this an allowlist:
+    /// reads, plus only those writes that have been tried on hardware.
+    public struct Request: Sendable {
         public let block: UInt8
         public let function: UInt8
+        private let op: Operator
         private let payload: [UInt8]
 
-        private init(_ block: UInt8, _ function: UInt8, _ payload: [UInt8] = []) {
+        private init(_ block: UInt8, _ function: UInt8, _ payload: [UInt8] = [], op: Operator = .get) {
             self.block = block
             self.function = function
             self.payload = payload
+            self.op = op
         }
 
-        public static let firmware = ReadRequest(0, 5)
-        public static let productName = ReadRequest(1, 2)
-        public static let multipoint = ReadRequest(1, 10)
-        public static let battery = ReadRequest(2, 2)
-        public static let pairedDevices = ReadRequest(4, 4)
-        public static let audioSource = ReadRequest(5, 1)
-        public static let noiseMode = ReadRequest(31, 3)
+        public static let firmware = Request(0, 5)
+        public static let productName = Request(1, 2)
+        public static let multipoint = Request(1, 10)
+        public static let battery = Request(2, 2)
+        public static let pairedDevices = Request(4, 4)
+        public static let audioSource = Request(5, 1)
+        public static let noiseMode = Request(31, 3)
 
-        public static func deviceInfo(_ address: MACAddress) -> ReadRequest {
-            ReadRequest(4, 5, address.bytes)
+        public static func deviceInfo(_ address: MACAddress) -> Request {
+            Request(4, 5, address.bytes)
         }
+
+        /// Switches to a built-in mode, with the headphones' voice announcement.
+        public static func selectMode(_ mode: NoiseMode) -> Request {
+            Request(31, 3, [mode.bmapIndex, 1], op: .start)
+        }
+
+        var isRead: Bool { op == .get }
 
         public var bytes: Data {
-            Data([block, function, Operator.get.rawValue, UInt8(payload.count)] + payload)
+            Data([block, function, op.rawValue, UInt8(payload.count)] + payload)
         }
     }
 
@@ -85,6 +95,16 @@ public enum BMAP {
                 buffer.removeFirst(end)
             }
             return packets
+        }
+    }
+}
+
+extension NoiseMode {
+    /// Slot of the built-in mode. Higher slots are the user's custom modes.
+    var bmapIndex: UInt8 {
+        switch self {
+        case .quiet: 0
+        case .aware: 1
         }
     }
 }

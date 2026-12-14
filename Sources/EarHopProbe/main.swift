@@ -1,4 +1,4 @@
-// Read-only hardware probe. It sends only `BMAP.ReadRequest`s, to Bose devices only.
+// Hardware probe, for Bose devices only. It reads, unless run with `--mode-test`.
 import AppKit
 import CoreBluetooth
 import EarHopBluetooth
@@ -38,7 +38,7 @@ final class Link: NSObject, IOBluetoothRFCOMMChannelDelegate {
     }
 
     @MainActor
-    func ask(_ request: BMAP.ReadRequest) -> BMAP.Packet? {
+    func ask(_ request: BMAP.Request) -> BMAP.Packet? {
         guard let channel else { return nil }
         inbox.removeAll()
         var bytes = [UInt8](request.bytes)
@@ -163,7 +163,7 @@ func checkDriver() -> Int32 {
 @MainActor
 func report(_ link: Link, firmware: BMAP.Packet) {
     say("firmware      \(String(decoding: firmware.payload, as: UTF8.self))")
-    let requests: [(String, BMAP.ReadRequest)] = [
+    let requests: [(String, BMAP.Request)] = [
         ("product name", .productName), ("battery", .battery), ("noise mode", .noiseMode),
         ("multipoint", .multipoint), ("audio source", .audioSource), ("device list", .pairedDevices),
     ]
@@ -190,5 +190,34 @@ func report(_ link: Link, firmware: BMAP.Packet) {
     }
 }
 
+/// Switches to the other preset and back, so the headphones end as they started.
+@MainActor
+func testModeSwitch() -> Int32 {
+    var outcome: Int32?
+    let driver = BoseDriver(transport: BoseLink())
+    Task {
+        do {
+            guard let original = try await driver.state().noiseMode else {
+                say("mode test: a custom mode is active; choose Quiet or Aware first")
+                outcome = 1
+                return
+            }
+            let other: NoiseMode = original == .quiet ? .aware : .quiet
+            say("mode test: now \(original.rawValue), switching to \(other.rawValue)")
+            try await driver.setNoiseMode(other)
+            say("mode test: headphones report \(try await driver.state().noiseMode?.rawValue ?? "custom")")
+            try await Task.sleep(for: .seconds(5))
+            try await driver.setNoiseMode(original)
+            say("mode test: restored, headphones report \(try await driver.state().noiseMode?.rawValue ?? "custom")")
+            outcome = 0
+        } catch {
+            say("mode test failed: \(error)")
+            outcome = 1
+        }
+    }
+    _ = pump(for: 90) { outcome != nil }
+    return outcome ?? 1
+}
+
 _ = NSApplication.shared
-exit(probe())
+exit(CommandLine.arguments.contains("--mode-test") ? testModeSwitch() : probe())

@@ -2,7 +2,7 @@
 
 A native macOS menu bar app for headphones: noise control, volume, battery and multipoint device switching.
 
-**Status:** early. The app reads battery, noise mode and paired devices from Bose QuietComfort Headphones. It cannot change anything yet. Demo data is available in Settings.
+**Status:** early. The app reads battery, noise mode and paired devices from Bose QuietComfort Headphones. It can switch between Quiet and Aware; other controls are not supported yet. Demo data is available in Settings.
 
 ## Run
 

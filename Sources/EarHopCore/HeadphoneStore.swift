@@ -30,6 +30,7 @@ public final class HeadphoneStore {
     @ObservationIgnored private var needsRefresh = false
     @ObservationIgnored private var queuedVolume: Double?
     @ObservationIgnored private var isWritingVolume = false
+    @ObservationIgnored private var isWritingMode = false
 
     public init(driver: any HeadphoneDriver) {
         self.driver = driver
@@ -63,6 +64,7 @@ public final class HeadphoneStore {
         volume = nil
         queuedVolume = nil
         isWritingVolume = false
+        isWritingMode = false
         pendingDisconnect = nil
         pendingNoiseMode = nil
         pendingSpatialAudio = nil
@@ -116,10 +118,19 @@ public final class HeadphoneStore {
     }
 
     public func select(_ mode: NoiseMode) async {
-        let session = session
         pendingNoiseMode = mode
-        await perform { try await $0.setNoiseMode(mode) }
-        if session == self.session, pendingNoiseMode == mode { pendingNoiseMode = nil }
+        // One writer at a time, or an earlier write would wait for a mode already replaced.
+        guard !isWritingMode else { return }
+        isWritingMode = true
+        let session = session
+        var written: NoiseMode?
+        while session == self.session, let next = pendingNoiseMode, next != written {
+            written = next
+            await perform { try await $0.setNoiseMode(next) }
+        }
+        guard session == self.session else { return }
+        isWritingMode = false
+        pendingNoiseMode = nil
     }
 
     public func select(_ setting: SpatialAudio) async {

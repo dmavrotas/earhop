@@ -49,6 +49,7 @@ public struct HeadphoneState: Sendable, Equatable {
     public var volume: Double?
     public var maxConnections: Int
     public var devices: [PairedDevice]
-    /// False while a driver can only read.
-    public var canControl = true
+    /// False while a driver has no tested way to do it.
+    public var canSelectNoiseMode = true
+    public var canManageDevices = true
 }

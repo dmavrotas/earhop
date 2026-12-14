@@ -8,6 +8,7 @@ actor FakeDriver: HeadphoneDriver {
     private var shouldHold = false
     private var held: CheckedContinuation<Void, Never>?
     private(set) var volumeWrites: [Double] = []
+    private(set) var modeWrites: [NoiseMode] = []
     private(set) var connectCalls = 0
     private var listeners: [AsyncStream<Void>.Continuation] = []
 
@@ -58,6 +59,7 @@ actor FakeDriver: HeadphoneDriver {
     }
 
     func setNoiseMode(_ mode: NoiseMode) async throws {
+        modeWrites.append(mode)
         await gate()
         try await base.setNoiseMode(mode)
     }

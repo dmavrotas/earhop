@@ -89,6 +89,24 @@ struct SlowDeviceTests {
         #expect(store.state?.noiseMode == .aware)
     }
 
+    @Test func quickModeChangesAreWrittenOneAtATimeAndTheLastWins() async {
+        let store = await startedStore()
+        await driver.holdNext()
+        let first = Task { await store.select(NoiseMode.aware) }
+        await driver.waitUntilHeld()
+        await store.select(NoiseMode.quiet)
+        await store.select(NoiseMode.aware)
+        await store.select(NoiseMode.quiet)
+        #expect(await driver.modeWrites == [.aware])
+        #expect(store.pendingNoiseMode == .quiet)
+        await driver.release()
+        await first.value
+        #expect(await driver.modeWrites == [.aware, .quiet])
+        #expect(store.state?.noiseMode == .quiet)
+        #expect(store.pendingNoiseMode == nil)
+        #expect(store.errorMessage == nil)
+    }
+
     @Test func ignoresRepeatClicksOnABusyDevice() async throws {
         let store = await startedStore()
         try await driver.change { $0.devices[1].isConnected = false }
