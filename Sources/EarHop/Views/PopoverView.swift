@@ -17,7 +17,7 @@ struct PopoverView: View {
                 Divider()
                 if !state.noiseModes.isEmpty {
                     NoiseControlView(store: store, state: state)
-                        .disabled(!state.canControl)
+                        .disabled(!state.canSelectNoiseMode)
                 }
                 if let spatial = state.spatialAudio {
                     SpatialAudioView(store: store, selection: store.pendingSpatialAudio ?? spatial)
@@ -27,9 +27,9 @@ struct PopoverView: View {
                 }
                 Divider()
                 DevicesView(store: store, state: state)
-                    .disabled(!state.canControl)
-                if !state.canControl {
-                    Label("Read-only for now: controls are not tested yet.", systemImage: "eye")
+                    .disabled(!state.canManageDevices)
+                if !state.canManageDevices {
+                    Label("Connecting devices is not supported yet.", systemImage: "eye")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

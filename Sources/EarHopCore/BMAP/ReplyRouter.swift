@@ -9,13 +9,13 @@ extension BMAP {
             case ignored
         }
 
-        private var pending: ReadRequest?
+        private var pending: Request?
         /// Last payload per subject. Repeats must not count as news, or a refresh would loop.
         private var seen: [Data: Data] = [:]
 
         public init() {}
 
-        public mutating func expect(_ request: ReadRequest) { pending = request }
+        public mutating func expect(_ request: Request) { pending = request }
 
         public mutating func abandon() { pending = nil }
 
@@ -26,7 +26,10 @@ extension BMAP {
             let subject = Data([packet.block, packet.function]) + address
             let changed = seen.updateValue(packet.payload, forKey: subject) != packet.payload
 
+            // An acknowledgement belongs to a write, never to a read.
+            let isAcknowledgement = packet.operator == .processing || packet.operator == .result
             if let pending, pending.block == packet.block, pending.function == packet.function,
+                !(pending.isRead && isAcknowledgement),
                 !isDeviceInfo || address == pending.bytes.dropFirst(4)
             {
                 self.pending = nil

@@ -1,13 +1,13 @@
 import Foundation
 
-/// Carries read requests to the headphones. Implementations time out and honour cancellation.
+/// Carries requests to the headphones. Implementations time out and honour cancellation.
 public protocol BMAPTransport: Sendable {
-    func ask(_ request: BMAP.ReadRequest) async throws -> BMAP.Packet
+    func ask(_ request: BMAP.Request) async throws -> BMAP.Packet
     /// Yields when the headphones speak unprompted or the link drops.
     func changes() async -> AsyncStream<Void>
 }
 
-/// Read-only so far: controls arrive once each write has been tested on hardware.
+/// Writes are added one at a time, after each is tried on hardware.
 public struct BoseDriver: HeadphoneDriver {
     private let transport: any BMAPTransport
 
@@ -29,22 +29,31 @@ public struct BoseDriver: HeadphoneDriver {
             devices.append(PairedDevice(info))
         }
         let name = try await read(.productName) { String(decoding: $0.dropFirst(), as: UTF8.self) }
-        let mode = try await read(.noiseMode) { $0.first }
+        let mode = try await currentMode()
         return HeadphoneState(
             name: name ?? "Bose Headphones",
             batteryPercent: try await read(.battery, BMAP.battery),
             noiseModes: [.quiet, .aware],
-            noiseMode: mode == 0 ? .quiet : mode == 1 ? .aware : nil,
+            noiseMode: mode,
             spatialAudio: nil,
             volume: nil,
             maxConnections: 2,
             devices: devices,
-            canControl: false
+            canManageDevices: false
         )
     }
 
     public func setVolume(_ volume: Double) async throws { throw DriverError.unsupported }
-    public func setNoiseMode(_ mode: NoiseMode) async throws { throw DriverError.unsupported }
+    public func setNoiseMode(_ mode: NoiseMode) async throws {
+        let reply = try await transport.ask(.selectMode(mode))
+        guard reply.operator != .error else { throw DriverError.unsupported }
+        // The headphones only acknowledge, then apply it a moment later.
+        for _ in 0..<10 {
+            if try await currentMode() == mode { return }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        throw DriverError.timeout
+    }
     public func setSpatialAudio(_ setting: SpatialAudio) async throws { throw DriverError.unsupported }
     public func connect(deviceID: PairedDevice.ID) async throws { throw DriverError.unsupported }
     public func disconnect(deviceID: PairedDevice.ID) async throws { throw DriverError.unsupported }
@@ -53,8 +62,14 @@ public struct BoseDriver: HeadphoneDriver {
         _ = try await transport.ask(.battery)
     }
 
+    /// `nil` for the user's custom modes.
+    private func currentMode() async throws -> NoiseMode? {
+        let slot = try await read(.noiseMode) { $0.first }
+        return NoiseMode.allCases.first { $0.bmapIndex == slot }
+    }
+
     /// `nil` when the headphones decline or send something we can't parse.
-    private func read<Value>(_ request: BMAP.ReadRequest, _ parse: (Data) -> Value?) async throws -> Value? {
+    private func read<Value>(_ request: BMAP.Request, _ parse: (Data) -> Value?) async throws -> Value? {
         let reply = try await transport.ask(request)
         return reply.operator == .status ? parse(reply.payload) : nil
     }

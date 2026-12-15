@@ -41,6 +41,21 @@ struct ReplyRouterTests {
         #expect(router.route(error) == .reply)
     }
 
+    @Test func aLateAcknowledgementDoesNotAnswerARead() {
+        var router = BMAP.ReplyRouter()
+        router.expect(.noiseMode)
+        let ack = BMAP.Packet(block: 31, function: 3, operator: .processing, payload: Data())
+        #expect(router.route(ack) != .reply)
+        #expect(router.route(status(31, 3, [1])) == .reply)
+    }
+
+    @Test func anAcknowledgementAnswersAWrite() {
+        var router = BMAP.ReplyRouter()
+        router.expect(.selectMode(.aware))
+        let ack = BMAP.Packet(block: 31, function: 3, operator: .processing, payload: Data())
+        #expect(router.route(ack) == .reply)
+    }
+
     @Test func nothingIsAReplyAfterGivingUp() {
         var router = BMAP.ReplyRouter()
         router.expect(.battery)

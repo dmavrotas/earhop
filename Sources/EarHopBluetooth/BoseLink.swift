@@ -30,7 +30,7 @@ public final class BoseLink: NSObject, BMAPTransport {
     }
 
     /// One request is on the wire at a time.
-    public func ask(_ request: BMAP.ReadRequest) async throws -> BMAP.Packet {
+    public func ask(_ request: BMAP.Request) async throws -> BMAP.Packet {
         let previous = lastExchange
         let exchange = Task {
             await previous?.value
@@ -38,6 +38,8 @@ public final class BoseLink: NSObject, BMAPTransport {
                 return try await perform(request)
             } catch DriverError.timeout {
                 // Just after a close, macOS can report a channel as open that never answers.
+                // Resending is safe only because every write sets an absolute value. A toggle
+                // added later must not be retried.
                 drop()
                 try await Task.sleep(for: .milliseconds(500))
                 return try await perform(request)
@@ -51,7 +53,7 @@ public final class BoseLink: NSObject, BMAPTransport {
         }
     }
 
-    private func perform(_ request: BMAP.ReadRequest) async throws -> BMAP.Packet {
+    private func perform(_ request: BMAP.Request) async throws -> BMAP.Packet {
         try Task.checkCancellation()
         let channel = try await openChannel()
         defer { router.abandon() }

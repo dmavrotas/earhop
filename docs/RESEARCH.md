@@ -87,5 +87,6 @@ QuietComfort Headphones (`0x4075`, firmware 1.0.6-80+f5f219b), read with `script
 - Device list `[4.4]`: flags byte (`03` with two connected), then 6-byte addresses.
 - Device info `[4.5]`: address, status, 2 unknown bytes, name. Status bit 0 = connected, bit 1 = the device asking.
 - Audio source `[5.1]`: bytes 0-1 supported sources, byte 2 active type (1 = Bluetooth), then the address.
-- Not tested yet: any write (mode switch, connect, disconnect).
+- Noise mode switch `[31.3]` START `[slot, 1]` works without authentication (tested 2026-12-15, Quiet to Aware and back). It is acknowledged first and applied a moment later, so read the mode back.
+- Not tested yet: connect and disconnect.
 - Reopening a channel just after closing it can succeed but never deliver data. The driver drops it after 2 s and retries. A read takes about 0.6 s normally and 3.8 s in that case.

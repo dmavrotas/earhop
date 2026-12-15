@@ -18,13 +18,26 @@ private actor FakeTransport: BMAPTransport {
     ]
 
     var failingKey: [UInt8]?
+    var rejectsWrites = false
+    var ignoresWrites = false
+    private(set) var writes: [[UInt8]] = []
+
+    func rejectWrites() { rejectsWrites = true }
+    func ignoreWrites() { ignoresWrites = true }
 
     func set(_ key: [UInt8], to payload: [UInt8]?) { replies[key] = payload }
     func failLink(at key: [UInt8]) { failingKey = key }
 
-    func ask(_ request: BMAP.ReadRequest) throws -> BMAP.Packet {
+    func ask(_ request: BMAP.Request) throws -> BMAP.Packet {
         let key = [request.block, request.function] + request.bytes.dropFirst(4)
         if key == failingKey { throw DriverError.notConnected }
+        if request.bytes[2] == BMAP.Operator.start.rawValue {
+            writes.append(Array(request.bytes))
+            if !rejectsWrites, !ignoresWrites { replies[[31, 3]] = [request.bytes[4]] }
+            return BMAP.Packet(
+                block: request.block, function: request.function,
+                operator: rejectsWrites ? .error : .processing, payload: Data(rejectsWrites ? [0x05] : []))
+        }
         let payload = replies[key]
         return BMAP.Packet(
             block: request.block, function: request.function,
@@ -45,7 +58,8 @@ struct BoseDriverTests {
         #expect(state.noiseMode == .quiet)
         #expect(state.noiseModes == [.quiet, .aware])
         #expect(state.volume == nil)
-        #expect(state.canControl == false)
+        #expect(state.canSelectNoiseMode)
+        #expect(!state.canManageDevices)
     }
 
     @Test func readsWhichDevicesAreConnectedAndWhichIsThisMac() async throws {
@@ -79,9 +93,26 @@ struct BoseDriverTests {
         await #expect(throws: DriverError.notConnected) { try await driver.state() }
     }
 
-    @Test func refusesToChangeAnything() async {
+    @Test func switchesTheNoiseMode() async throws {
+        try await driver.setNoiseMode(.aware)
+        #expect(await transport.writes == [[0x1F, 0x03, 0x05, 0x02, 0x01, 0x01]])
+        #expect(try await driver.state().noiseMode == .aware)
+    }
+
+    @Test func reportsARejectedSwitch() async {
+        await transport.rejectWrites()
         await #expect(throws: DriverError.unsupported) { try await driver.setNoiseMode(.aware) }
+    }
+
+    @Test func reportsASwitchThatNeverTakesEffect() async {
+        await transport.ignoreWrites()
+        await #expect(throws: DriverError.timeout) { try await driver.setNoiseMode(.aware) }
+    }
+
+    @Test func stillRefusesEveryOtherChange() async {
+        await #expect(throws: DriverError.unsupported) { try await driver.setSpatialAudio(.still) }
         await #expect(throws: DriverError.unsupported) { try await driver.connect(deviceID: "x") }
         await #expect(throws: DriverError.unsupported) { try await driver.disconnect(deviceID: "x") }
+        #expect(await transport.writes.isEmpty)
     }
 }
