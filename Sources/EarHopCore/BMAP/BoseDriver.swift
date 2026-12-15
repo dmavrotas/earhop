@@ -7,6 +7,19 @@ public protocol BMAPTransport: Sendable {
     func askAll(_ request: BMAP.Request) async throws -> [BMAP.Packet]
     /// Yields when the headphones speak unprompted or the link drops.
     func changes() async -> AsyncStream<Void>
+    /// Drops any wait left over from failed attempts.
+    func retryNow() async
+    func hangUp() async throws
+    /// Connects a paired headset to this Mac, if it is not connected already.
+    func connectHost(_ id: KnownHeadphones.ID?) async throws
+    func knownHeadsets() async -> [KnownHeadphones]
+}
+
+extension BMAPTransport {
+    public func retryNow() async {}
+    public func hangUp() async throws { throw DriverError.unsupported }
+    public func connectHost(_ id: KnownHeadphones.ID?) async throws {}
+    public func knownHeadsets() async -> [KnownHeadphones] { [] }
 }
 
 /// Writes are added one at a time, after each is tried on hardware.
@@ -63,8 +76,18 @@ public struct BoseDriver: HeadphoneDriver {
     public func connect(deviceID: PairedDevice.ID) async throws { throw DriverError.unsupported }
     public func disconnect(deviceID: PairedDevice.ID) async throws { throw DriverError.unsupported }
 
-    public func reconnect() async throws {
-        _ = try await transport.ask(.battery)
+    public func disconnectFromThisMac() async throws {
+        try await transport.hangUp()
+    }
+
+    public func knownHeadphones() async -> [KnownHeadphones] {
+        await transport.knownHeadsets()
+    }
+
+    public func reconnect(to id: KnownHeadphones.ID?) async throws {
+        await transport.retryNow()
+        // Reading is left to the caller's refresh, once the headset has settled.
+        try await transport.connectHost(id)
     }
 
     private func modes() async throws -> [NoiseMode] {

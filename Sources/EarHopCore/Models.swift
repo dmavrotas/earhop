@@ -23,6 +23,17 @@ public enum SpatialAudio: String, Sendable, CaseIterable, Identifiable {
 }
 
 /// A source device in the headphones' pairing list.
+/// Headphones this Mac is paired with, connected or not.
+public struct KnownHeadphones: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let name: String
+
+    public init(id: String, name: String) {
+        self.id = id
+        self.name = name
+    }
+}
+
 public struct PairedDevice: Sendable, Hashable, Identifiable {
     public enum Kind: Sendable {
         case mac

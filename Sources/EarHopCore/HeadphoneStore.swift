@@ -10,6 +10,8 @@ public final class HeadphoneStore {
     }
 
     public private(set) var phase: Phase = .loading
+    /// Offered for connecting while nothing is connected.
+    public private(set) var known: [KnownHeadphones] = []
     /// Follows the slider at once, ahead of the device. `nil` if unsupported.
     public private(set) var volume: Double?
     /// Set while waiting for the user to confirm disconnecting this Mac.
@@ -61,6 +63,7 @@ public final class HeadphoneStore {
         refreshTask?.cancel()
         refreshTask = nil
         phase = .loading
+        known = []
         volume = nil
         queuedVolume = nil
         isWritingVolume = false
@@ -162,12 +165,31 @@ public final class HeadphoneStore {
         pendingDisconnect = nil
     }
 
-    public func reconnect() async {
+    public func disconnectFromThisMac() async {
+        pendingDisconnect = nil
+        await perform {
+            // Nothing connected means there is nothing left to do.
+            do { try await $0.disconnectFromThisMac() } catch DriverError.notConnected {}
+        }
+    }
+
+    public func reconnect(to id: KnownHeadphones.ID? = nil) async {
         guard !isReconnecting else { return }
         let session = session
         isReconnecting = true
-        await perform { try await $0.reconnect() }
-        if session == self.session { isReconnecting = false }
+        actionError = nil
+        var failure: (any Error)?
+        do {
+            try await driver.reconnect(to: id)
+        } catch {
+            failure = error
+        }
+        guard session == self.session else { return }
+        await refresh()
+        guard session == self.session else { return }
+        // Reported after the refresh, which would otherwise clear it.
+        if let failure, state == nil { report(failure) }
+        isReconnecting = false
     }
 
     private func withBusy(
@@ -201,6 +223,8 @@ public final class HeadphoneStore {
         do {
             let state = try await driver.state()
             guard session == self.session else { return }
+            // Whatever went wrong while there was nothing to show is over.
+            if self.state == nil { actionError = nil }
             phase = .ready(state)
             refreshError = nil
             if !isWritingVolume { volume = state.volume }
@@ -209,11 +233,16 @@ public final class HeadphoneStore {
             if error as? DriverError == .notConnected {
                 phase = .disconnected
                 refreshError = nil
+                actionError = nil
             } else {
                 // Keep what we last knew; a passing failure is not a disconnect.
                 if phase == .loading { phase = .disconnected }
                 refreshError = error.localizedDescription
             }
+        }
+        if phase == .disconnected {
+            let remembered = await driver.knownHeadphones()
+            if session == self.session { known = remembered }
         }
         dropStaleConfirmation()
     }

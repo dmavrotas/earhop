@@ -2,6 +2,10 @@ import Foundation
 
 public enum DriverError: Error, Equatable, LocalizedError {
     case notConnected
+    /// The headset is connected, but the system would not open the control channel.
+    case linkRefused
+    case disconnectFailed
+    case connectFailed
     case timeout
     case connectionLimitReached(Int)
     case unknownDevice
@@ -12,6 +16,9 @@ public enum DriverError: Error, Equatable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .notConnected: String(localized: "The headphones are not connected.")
+        case .linkRefused: String(localized: "Turn your headphones off and on again.")
+        case .disconnectFailed: String(localized: "Could not disconnect. Use the Bluetooth menu instead.")
+        case .connectFailed: String(localized: "Could not connect. Check the headphones are on and nearby.")
         case .timeout: String(localized: "The headphones did not answer in time.")
         case .connectionLimitReached(let limit):
             String(localized: "Only \(limit) devices can be connected. Disconnect one first.")
@@ -38,6 +45,11 @@ public protocol HeadphoneDriver: Sendable {
     func connect(deviceID: PairedDevice.ID) async throws
     /// Disconnecting this Mac may drop the link before any reply; that is success.
     func disconnect(deviceID: PairedDevice.ID) async throws
+    /// Drops the headphones from this Mac, as the Bluetooth menu would.
+    func disconnectFromThisMac() async throws
     /// Re-establishes the link between this Mac and the headphones.
-    func reconnect() async throws
+    /// `nil` picks the first of ``knownHeadphones()``.
+    func reconnect(to id: KnownHeadphones.ID?) async throws
+    /// What can be connected, as the system remembers it.
+    func knownHeadphones() async -> [KnownHeadphones]
 }

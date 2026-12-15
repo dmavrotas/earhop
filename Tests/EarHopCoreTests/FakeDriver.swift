@@ -78,7 +78,31 @@ actor FakeDriver: HeadphoneDriver {
         try await base.disconnect(deviceID: deviceID)
     }
 
-    func reconnect() async throws { try await base.reconnect() }
+    private var disconnectError: (any Error)?
+
+    func failNextDisconnect(_ error: any Error) { disconnectError = error }
+
+    func disconnectFromThisMac() async throws {
+        if let error = disconnectError {
+            disconnectError = nil
+            throw error
+        }
+        try await base.disconnectFromThisMac()
+    }
+
+    private var reconnectError: (any Error)?
+
+    func failNextReconnect(_ error: any Error) { reconnectError = error }
+
+    func knownHeadphones() async -> [KnownHeadphones] { await base.knownHeadphones() }
+
+    func reconnect(to id: KnownHeadphones.ID?) async throws {
+        if let error = reconnectError {
+            reconnectError = nil
+            throw error
+        }
+        try await base.reconnect(to: id)
+    }
 
     private func gate() async {
         guard shouldHold else { return }
