@@ -7,6 +7,7 @@ let package = Package(
     targets: [
         .target(name: "EarHopCore"),
         .executableTarget(name: "EarHop", dependencies: ["EarHopCore"]),
+        .executableTarget(name: "EarHopProbe", dependencies: ["EarHopCore"]),
         .testTarget(name: "EarHopCoreTests", dependencies: ["EarHopCore"]),
     ]
 )

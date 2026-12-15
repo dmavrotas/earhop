@@ -1,0 +1,162 @@
+// Read-only hardware probe. It sends only `BMAP.ReadRequest`s, to Bose devices only.
+import AppKit
+import CoreBluetooth
+import EarHopCore
+import IOBluetooth
+
+let boseVendorID = 0x009E
+
+func say(_ line: String) {
+    FileHandle.standardOutput.write(Data((line + "\n").utf8))
+}
+
+func hex(_ data: Data) -> String {
+    data.map { String(format: "%02x", $0) }.joined(separator: " ")
+}
+
+/// Runs the main run loop until `done` or the deadline. IOBluetooth delivers its events there.
+@MainActor
+func pump(for seconds: TimeInterval, until done: () -> Bool) -> Bool {
+    let deadline = Date(timeIntervalSinceNow: seconds)
+    while !done() {
+        guard Date() < deadline else { return false }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+    }
+    return true
+}
+
+final class Link: NSObject, IOBluetoothRFCOMMChannelDelegate {
+    private var decoder = BMAP.Decoder()
+    private(set) var inbox: [BMAP.Packet] = []
+    var channel: IOBluetoothRFCOMMChannel?
+
+    func rfcommChannelData(
+        _ rfcommChannel: IOBluetoothRFCOMMChannel!, data dataPointer: UnsafeMutableRawPointer!, length dataLength: Int
+    ) {
+        inbox += decoder.append(Data(bytes: dataPointer, count: dataLength))
+    }
+
+    @MainActor
+    func ask(_ request: BMAP.ReadRequest) -> BMAP.Packet? {
+        guard let channel else { return nil }
+        inbox.removeAll()
+        var bytes = [UInt8](request.bytes)
+        let result = channel.writeSync(&bytes, length: UInt16(bytes.count))
+        guard result == kIOReturnSuccess else {
+            say("  write failed: \(result)")
+            return nil
+        }
+        func reply() -> BMAP.Packet? {
+            inbox.first { $0.block == request.block && $0.function == request.function }
+        }
+        _ = pump(for: 2) { reply() != nil }
+        return reply()
+    }
+}
+
+func serviceRecord(_ device: IOBluetoothDevice, uuid: UInt16) -> IOBluetoothSDPServiceRecord? {
+    device.getServiceRecord(for: IOBluetoothSDPUUID(uuid16: uuid))
+}
+
+func vendorID(_ device: IOBluetoothDevice) -> Int? {
+    // Device ID profile, VendorID attribute.
+    serviceRecord(device, uuid: 0x1200)?.getAttributeDataElement(0x0201)?.getNumberValue()?.intValue
+}
+
+@MainActor
+func open(_ device: IOBluetoothDevice, channel id: BluetoothRFCOMMChannelID) -> Link? {
+    // macOS can fail the first open after the session comes up, so try again.
+    for attempt in 1...3 {
+        let link = Link()
+        var channel: IOBluetoothRFCOMMChannel?
+        let result = device.openRFCOMMChannelSync(&channel, withChannelID: id, delegate: link)
+        if result == kIOReturnSuccess {
+            link.channel = channel
+            return link
+        }
+        say("  channel \(id) attempt \(attempt): error \(String(format: "0x%08x", UInt32(bitPattern: result)))")
+        _ = pump(for: 0.5) { false }
+    }
+    return nil
+}
+
+@MainActor
+func probe() -> Int32 {
+    // Creating a manager makes macOS ask for Bluetooth permission.
+    let manager = CBCentralManager()
+    _ = manager
+    guard pump(for: 60, until: { CBManager.authorization != .notDetermined }),
+        CBManager.authorization == .allowedAlways
+    else {
+        say("Bluetooth permission was not granted (state \(CBManager.authorization.rawValue)).")
+        return 1
+    }
+    say("Bluetooth permission: granted")
+
+    let paired = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? []
+    say("Paired devices visible to the sandbox: \(paired.count)")
+    let connected = paired.filter { $0.isConnected() }
+    for device in connected where vendorID(device) == nil {
+        device.performSDPQuery(nil)
+        _ = pump(for: 5) { vendorID(device) != nil }
+    }
+    guard let device = connected.first(where: { vendorID($0) == boseVendorID }) else {
+        say("No connected Bose device found among \(connected.count) connected.")
+        return 1
+    }
+    say("Found Bose device")
+
+    var channels: [BluetoothRFCOMMChannelID] = [8, 2, 9]
+    var advertised: BluetoothRFCOMMChannelID = 0
+    if serviceRecord(device, uuid: 0x1101)?.getRFCOMMChannelID(&advertised) == kIOReturnSuccess {
+        say("Serial port service advertises channel \(advertised)")
+        channels = [advertised] + channels.filter { $0 != advertised }
+    }
+
+    for id in channels {
+        guard let link = open(device, channel: id) else { continue }
+        defer { _ = link.channel?.close() }
+        guard let firmware = link.ask(.firmware), firmware.operator == .status else {
+            say("Channel \(id) is open but does not answer BMAP")
+            continue
+        }
+        say("Channel \(id) speaks BMAP")
+        report(link, firmware: firmware)
+        return 0
+    }
+    say("No channel answered.")
+    return 1
+}
+
+@MainActor
+func report(_ link: Link, firmware: BMAP.Packet) {
+    say("firmware      \(String(decoding: firmware.payload, as: UTF8.self))")
+    let requests: [(String, BMAP.ReadRequest)] = [
+        ("product name", .productName), ("battery", .battery), ("noise mode", .noiseMode),
+        ("multipoint", .multipoint), ("audio source", .audioSource), ("device list", .pairedDevices),
+    ]
+    var devices: BMAP.DeviceList?
+    for (label, request) in requests {
+        guard let reply = link.ask(request) else {
+            say("\(label): no reply")
+            continue
+        }
+        say("\(label): \(reply.operator) [\(hex(reply.payload))]")
+        if label == "battery", let percent = BMAP.battery(reply.payload) { say("  -> \(percent)%") }
+        if label == "device list", reply.operator == .status { devices = BMAP.pairedDevices(reply.payload) }
+    }
+    for address in devices?.addresses ?? [] {
+        guard let reply = link.ask(.deviceInfo(address)) else {
+            say("device \(address): no reply")
+            continue
+        }
+        if reply.operator == .status, let info = BMAP.deviceInfo(reply.payload) {
+            say("device \(address): status \(info.status) name \(info.name) [\(hex(reply.payload.prefix(9).suffix(3)))]")
+        } else {
+            say("device \(address): \(reply.operator) [\(hex(reply.payload))]")
+        }
+    }
+}
+
+_ = NSApplication.shared
+exit(probe())
