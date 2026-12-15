@@ -17,6 +17,7 @@ struct PopoverView: View {
                 Divider()
                 if !state.noiseModes.isEmpty {
                     NoiseControlView(store: store, state: state)
+                        .disabled(!state.canControl)
                 }
                 if let spatial = state.spatialAudio {
                     SpatialAudioView(store: store, selection: store.pendingSpatialAudio ?? spatial)
@@ -26,6 +27,12 @@ struct PopoverView: View {
                 }
                 Divider()
                 DevicesView(store: store, state: state)
+                    .disabled(!state.canControl)
+                if !state.canControl {
+                    Label("Read-only for now: controls are not tested yet.", systemImage: "eye")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             if let message = store.errorMessage {
                 Label(message, systemImage: "exclamationmark.triangle.fill")
@@ -270,10 +277,10 @@ private struct DisconnectedView: View {
                 .accessibilityHidden(true)
             Text("No Headphones Connected")
                 .font(.headline)
-            Text("Turn on your headphones, then connect.")
+            Text("Turn on your headphones and connect them to this Mac.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
-            Button("Connect") { Task { await store.reconnect() } }
+            Button("Try Again") { Task { await store.reconnect() } }
                 .buttonStyle(.borderedProminent)
                 .disabled(store.isReconnecting)
             if store.isReconnecting {

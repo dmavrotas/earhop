@@ -1,6 +1,7 @@
 // Read-only hardware probe. It sends only `BMAP.ReadRequest`s, to Bose devices only.
 import AppKit
 import CoreBluetooth
+import EarHopBluetooth
 import EarHopCore
 import IOBluetooth
 
@@ -122,10 +123,41 @@ func probe() -> Int32 {
         }
         say("Channel \(id) speaks BMAP")
         report(link, firmware: firmware)
-        return 0
+        _ = link.channel?.close()
+        return checkDriver()
     }
     say("No channel answered.")
     return 1
+}
+
+/// Exercises the same driver the app uses.
+@MainActor
+func checkDriver() -> Int32 {
+    var outcome: Result<HeadphoneState, any Error>?
+    let began = Date()
+    Task {
+        do {
+            outcome = .success(try await BoseDriver(transport: BoseLink()).state())
+        } catch {
+            outcome = .failure(error)
+        }
+    }
+    _ = pump(for: 30) { outcome != nil }
+    say(String(format: "driver: read took %.1fs", Date().timeIntervalSince(began)))
+    switch outcome {
+    case .success(let state):
+        say("driver: \(state.name), battery \(state.batteryPercent ?? -1)%, mode \(state.noiseMode?.rawValue ?? "custom")")
+        for device in state.devices {
+            say("driver: \(device.name) connected=\(device.isConnected) thisMac=\(device.isThisMac) kind=\(device.kind)")
+        }
+        return 0
+    case .failure(let error):
+        say("driver failed: \(error)")
+        return 1
+    case nil:
+        say("driver timed out")
+        return 1
+    }
 }
 
 @MainActor

@@ -6,6 +6,8 @@ public enum DriverError: Error, Equatable, LocalizedError {
     case connectionLimitReached(Int)
     case unknownDevice
     case unsupported
+    case unexpectedReply
+    case permissionDenied
 
     public var errorDescription: String? {
         switch self {
@@ -15,6 +17,9 @@ public enum DriverError: Error, Equatable, LocalizedError {
             String(localized: "Only \(limit) devices can be connected. Disconnect one first.")
         case .unknownDevice: String(localized: "That device is no longer paired.")
         case .unsupported: String(localized: "These headphones don't support that.")
+        case .unexpectedReply: String(localized: "The headphones sent an unexpected reply.")
+        case .permissionDenied:
+            String(localized: "Allow EarHop to use Bluetooth in System Settings > Privacy & Security.")
         }
     }
 }

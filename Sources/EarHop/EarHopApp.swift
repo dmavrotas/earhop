@@ -27,18 +27,9 @@ struct EarHopApp: App {
         #if DEBUG
         Snapshot.runIfRequested()
         #endif
-        let store = HeadphoneStore(driver: MockDriver(scenario: .saved))
+        let store = HeadphoneStore(driver: HeadphoneSource.saved.makeDriver())
         _store = State(initialValue: store)
         // Start at launch so the menu bar is right before the popover opens.
         Task { await store.start() }
-    }
-}
-
-extension MockScenario {
-    static let storageKey = "demoScenario"
-
-    /// The scenario last picked in Settings.
-    static var saved: MockScenario {
-        UserDefaults.standard.string(forKey: storageKey).flatMap(MockScenario.init) ?? .quietComfort
     }
 }

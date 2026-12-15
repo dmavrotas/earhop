@@ -7,7 +7,7 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             Tab("General", systemImage: "gearshape") { GeneralSettings() }
-            Tab("Demo", systemImage: "wand.and.stars") { DemoSettings(store: store) }
+            Tab("Headphones", systemImage: "headphones") { SourceSettings(store: store) }
             Tab("About", systemImage: "info.circle") { AboutSettings() }
         }
         .frame(width: 440, height: 240)
@@ -25,21 +25,21 @@ private struct GeneralSettings: View {
     }
 }
 
-private struct DemoSettings: View {
+private struct SourceSettings: View {
     let store: HeadphoneStore
-    @AppStorage(MockScenario.storageKey) private var scenario = MockScenario.quietComfort
+    @AppStorage(HeadphoneSource.storageKey) private var source = HeadphoneSource.bluetooth
 
     var body: some View {
         Form {
-            Picker("Simulated headphones", selection: $scenario) {
-                ForEach(MockScenario.allCases) { Text($0.rawValue).tag($0) }
+            Picker("Show", selection: $source) {
+                ForEach(HeadphoneSource.allCases) { Text($0.title).tag($0) }
             }
-            Text("This build uses made-up data and does not talk to real hardware.")
+            Text("Demo entries use made-up data and do not touch any hardware.")
                 .foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
-        .onChange(of: scenario) { _, new in
-            Task { await store.use(MockDriver(scenario: new)) }
+        .onChange(of: source) { _, new in
+            Task { await store.use(new.makeDriver()) }
         }
     }
 }
