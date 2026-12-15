@@ -86,7 +86,17 @@ public actor MockDriver: HeadphoneDriver {
         update(state)
     }
 
-    public func reconnect() throws {
+    public func disconnectFromThisMac() throws {
+        let mac = try state().devices.first(where: \.isThisMac)
+        guard let mac else { throw DriverError.unknownDevice }
+        try disconnect(deviceID: mac.id)
+    }
+
+    public func knownHeadphones() -> [KnownHeadphones] {
+        current.map { [KnownHeadphones(id: $0.name, name: $0.name)] } ?? []
+    }
+
+    public func reconnect(to id: KnownHeadphones.ID?) throws {
         var state = try known()
         guard let index = state.devices.firstIndex(where: \.isThisMac) else {
             throw DriverError.unknownDevice

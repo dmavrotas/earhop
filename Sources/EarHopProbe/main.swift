@@ -125,11 +125,11 @@ func probe() -> Int32 {
     }
     say("Found Bose device")
 
-    var channels: [BluetoothRFCOMMChannelID] = [8, 2, 9]
+    var channels: [BluetoothRFCOMMChannelID] = []
     var advertised: BluetoothRFCOMMChannelID = 0
     if serviceRecord(device, uuid: 0x1101)?.getRFCOMMChannelID(&advertised) == kIOReturnSuccess {
         say("Serial port service advertises channel \(advertised)")
-        channels = [advertised] + channels.filter { $0 != advertised }
+        channels = [advertised]
     }
 
     for id in channels {
@@ -178,11 +178,13 @@ func listen(_ link: Link) {
 /// Exercises the same driver the app uses.
 @MainActor
 func checkDriver() -> Int32 {
+    let link = BoseLink()
+    defer { link.close() }
     var outcome: Result<HeadphoneState, any Error>?
     let began = Date()
     Task {
         do {
-            outcome = .success(try await BoseDriver(transport: BoseLink()).state())
+            outcome = .success(try await BoseDriver(transport: link).state())
         } catch {
             outcome = .failure(error)
         }
@@ -239,7 +241,9 @@ func report(_ link: Link, firmware: BMAP.Packet) {
 @MainActor
 func testModeSwitch() -> Int32 {
     var outcome: Int32?
-    let driver = BoseDriver(transport: BoseLink())
+    let link = BoseLink()
+    defer { link.close() }
+    let driver = BoseDriver(transport: link)
     Task {
         do {
             guard let original = try await driver.state().noiseMode else {

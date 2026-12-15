@@ -2,20 +2,7 @@ import EarHopCore
 import ServiceManagement
 import SwiftUI
 
-struct SettingsView: View {
-    let store: HeadphoneStore
-
-    var body: some View {
-        TabView {
-            Tab("General", systemImage: "gearshape") { GeneralSettings() }
-            Tab("Headphones", systemImage: "headphones") { SourceSettings(store: store) }
-            Tab("About", systemImage: "info.circle") { AboutSettings() }
-        }
-        .frame(width: 440, height: 240)
-    }
-}
-
-private struct GeneralSettings: View {
+struct GeneralSettings: View {
     @AppStorage("showBatteryInMenuBar") private var showBattery = false
 
     @State private var launchesAtLogin = SMAppService.mainApp.status == .enabled
@@ -51,7 +38,7 @@ private struct GeneralSettings: View {
     }
 }
 
-private struct SourceSettings: View {
+struct SourceSettings: View {
     let store: HeadphoneStore
     @AppStorage(HeadphoneSource.storageKey) private var source = HeadphoneSource.bluetooth
 
@@ -70,7 +57,7 @@ private struct SourceSettings: View {
     }
 }
 
-private struct AboutSettings: View {
+struct AboutSettings: View {
     var body: some View {
         VStack(spacing: 8) {
             Image(systemName: "headphones")

@@ -30,12 +30,20 @@ final class Waiter<Value: Sendable> {
 /// Closes the channel when released.
 final class ChannelHandle {
     let raw: IOBluetoothRFCOMMChannel
+    private var isClosed = false
 
     init(_ raw: IOBluetoothRFCOMMChannel) {
         self.raw = raw
     }
 
+    func close() {
+        isClosed = true
+        raw.setDelegate(nil)
+        _ = raw.close()
+    }
+
     deinit {
+        guard !isClosed else { return }
         // SAFETY: nothing else refers to the channel once its handle is gone.
         nonisolated(unsafe) let channel = raw
         DispatchQueue.main.async {
@@ -69,6 +77,35 @@ final class ConnectWatch {
         }
 
         @objc func connected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
+            action()
+        }
+    }
+}
+
+/// Calls `action` when the device disconnects, until released.
+final class DepartureWatch {
+    private let relay: Relay
+    private let registration: IOBluetoothUserNotification?
+
+    init(_ device: IOBluetoothDevice, action: @escaping () -> Void) {
+        relay = Relay(action: action)
+        registration = device.register(
+            forDisconnectNotification: relay, selector: #selector(Relay.disconnected(_:device:)))
+    }
+
+    deinit {
+        registration?.unregister()
+    }
+
+    /// The registration may retain its target, so the target is not the owner.
+    private final class Relay: NSObject {
+        let action: () -> Void
+
+        init(action: @escaping () -> Void) {
+            self.action = action
+        }
+
+        @objc func disconnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
             action()
         }
     }

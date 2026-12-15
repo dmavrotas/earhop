@@ -3,6 +3,7 @@ import SwiftUI
 
 struct PopoverView: View {
     let store: HeadphoneStore
+    var openSettings: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -13,7 +14,9 @@ struct PopoverView: View {
             case .disconnected:
                 DisconnectedView(store: store)
             case .ready(let state):
-                HeaderView(state: state)
+                HeaderView(state: state) {
+                    Task { await store.disconnectFromThisMac() }
+                }
                 Divider()
                 if !state.noiseModes.isEmpty {
                     NoiseControlView(store: store, state: state)
@@ -34,14 +37,15 @@ struct PopoverView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            if let message = store.errorMessage {
+            // The disconnected view words its own message.
+            if store.state != nil, let message = store.errorMessage {
                 Label(message, systemImage: "exclamationmark.triangle.fill")
                     .font(.callout)
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Divider()
-            FooterView()
+            FooterView(openSettings: openSettings)
         }
         .padding(14)
         .frame(width: 300)
@@ -76,11 +80,21 @@ private struct IconBadge: View {
 
 private struct HeaderView: View {
     let state: HeadphoneState
+    let disconnect: () -> Void
+    @State private var isHovering = false
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         HStack(spacing: 10) {
-            IconBadge(symbol: "headphones", isOn: true, size: 38)
-                .accessibilityHidden(true)
+            Button(action: disconnect) {
+                IconBadge(symbol: isHovering || isFocused ? "xmark" : "headphones", isOn: true, size: 38)
+                    .contentShape(.circle)
+            }
+            .buttonStyle(.plain)
+            .onHover { isHovering = $0 }
+            .focused($isFocused)
+            .help("Disconnect from this Mac")
+            .accessibilityLabel("Disconnect headphones from this Mac")
             VStack(alignment: .leading, spacing: 2) {
                 Text(state.name)
                     .font(.headline)
@@ -275,14 +289,25 @@ private struct DisconnectedView: View {
                 .font(.system(size: 34))
                 .foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
-            Text("No Headphones Connected")
+            // A message means something other than absent headphones stopped us.
+            Text(store.errorMessage == nil ? "Not Connected" : "Can't Reach Your Headphones")
                 .font(.headline)
-            Text("Turn on your headphones and connect them to this Mac.")
+            Text(store.errorMessage ?? String(localized: "Turn on your headphones, then connect."))
                 .font(.callout)
                 .foregroundStyle(.secondary)
-            Button("Try Again") { Task { await store.reconnect() } }
-                .buttonStyle(.borderedProminent)
-                .disabled(store.isReconnecting)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            if store.known.isEmpty {
+                Button("Try Again") { Task { await store.reconnect() } }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(store.isReconnecting)
+            } else {
+                ForEach(store.known) { headphones in
+                    Button("Connect \(headphones.name)") { Task { await store.reconnect(to: headphones.id) } }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(store.isReconnecting)
+                }
+            }
             if store.isReconnecting {
                 ProgressView()
                     .controlSize(.small)
@@ -294,15 +319,11 @@ private struct DisconnectedView: View {
 }
 
 private struct FooterView: View {
-    @Environment(\.openSettings) private var openSettings
+    let openSettings: () -> Void
 
     var body: some View {
         HStack {
-            Button("Settings…") {
-                openSettings()
-                // A menu bar app is not active, so its window would open behind others.
-                NSApp.activate()
-            }
+            Button("Settings…", action: openSettings)
             .keyboardShortcut(",")
             Spacer()
             Button("Quit EarHop") { NSApp.terminate(nil) }
