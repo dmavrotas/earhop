@@ -22,6 +22,26 @@ private actor FakeTransport: BMAPTransport {
     var ignoresWrites = false
     private(set) var writes: [[UInt8]] = []
 
+    /// A 47-byte mode description as sent by this model.
+    static func mode(_ slot: UInt8, prompt: UInt8, configured: Bool, name: String = "") -> [UInt8] {
+        let padded = Array(name.utf8) + Array(repeating: 0, count: 32 - name.utf8.count)
+        let editable: UInt8 = slot > 1 ? 1 : 0
+        return [slot, 0, prompt, editable, configured ? 1 : 0, 0] + padded + Array(repeating: 0, count: 9)
+    }
+
+    var modes = [
+        mode(0, prompt: 1, configured: false, name: "Quiet"),
+        mode(1, prompt: 2, configured: false, name: "Aware"),
+        mode(2, prompt: 13, configured: true),
+        mode(3, prompt: 0, configured: false),
+    ]
+
+    func setModes(_ modes: [[UInt8]]) { self.modes = modes }
+
+    func askAll(_ request: BMAP.Request) throws -> [BMAP.Packet] {
+        modes.map { BMAP.Packet(block: 31, function: 6, operator: .status, payload: Data($0)) }
+    }
+
     func rejectWrites() { rejectsWrites = true }
     func ignoreWrites() { ignoresWrites = true }
 
@@ -56,7 +76,7 @@ struct BoseDriverTests {
         #expect(state.name == "Test QC")
         #expect(state.batteryPercent == 80)
         #expect(state.noiseMode == .quiet)
-        #expect(state.noiseModes == [.quiet, .aware])
+        #expect(state.noiseModes.map(\.name) == ["Quiet", "Aware", "Focus"])
         #expect(state.volume == nil)
         #expect(state.canSelectNoiseMode)
         #expect(!state.canManageDevices)
@@ -70,9 +90,46 @@ struct BoseDriverTests {
         #expect(devices.map(\.kind) == [.mac, .phone])
     }
 
-    @Test func aCustomModeSelectsNeitherPreset() async throws {
+    @Test func aCustomModeIsSelectedByItsSlot() async throws {
         await transport.set([31, 3], to: [0x02])
+        #expect(try await driver.state().noiseMode?.name == "Focus")
+    }
+
+    @Test func aModeOutsideTheListSelectsNothing() async throws {
+        await transport.set([31, 3], to: [0x07])
         #expect(try await driver.state().noiseMode == nil)
+    }
+
+    @Test func theUsersOwnNameWins() async throws {
+        await transport.setModes([FakeTransport.mode(2, prompt: 13, configured: true, name: "Deep work")])
+        #expect(try await driver.state().noiseModes.map(\.name) == ["Deep work"])
+    }
+
+    @Test func aRepeatedSlotAppearsOnce() async throws {
+        await transport.setModes([
+            FakeTransport.mode(2, prompt: 13, configured: true),
+            FakeTransport.mode(0, prompt: 1, configured: false),
+            FakeTransport.mode(2, prompt: 12, configured: true),
+        ])
+        #expect(try await driver.state().noiseModes.map(\.name) == ["Quiet", "Music"])
+    }
+
+    @Test func fallsBackToTheTwoBuiltInModes() async throws {
+        await transport.setModes([])
+        #expect(try await driver.state().noiseModes == [.quiet, .aware])
+    }
+
+    @Test func switchesToACustomMode() async throws {
+        let focus = try #require(try await driver.state().noiseModes.last)
+        try await driver.setNoiseMode(focus)
+        #expect(await transport.writes == [[0x1F, 0x03, 0x05, 0x02, 0x02, 0x01]])
+    }
+
+    @Test func neverSwitchesToASlotTheHeadphonesDidNotList() async {
+        await #expect(throws: DriverError.unsupported) {
+            try await driver.setNoiseMode(NoiseMode(id: 3, name: "Empty slot"))
+        }
+        #expect(await transport.writes.isEmpty)
     }
 
     @Test func survivesOptionalRepliesFailing() async throws {

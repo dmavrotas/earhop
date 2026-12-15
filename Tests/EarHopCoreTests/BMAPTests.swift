@@ -25,6 +25,12 @@ struct BMAPTests {
         #expect(Array(BMAP.Request.selectMode(.aware).bytes) == [0x1F, 0x03, 0x05, 0x02, 0x01, 0x01])
     }
 
+    @Test func subscribesWithABigEndianBlockBitmap() {
+        let request = BMAP.Request.subscribe(toBlocks: [1, 2, 4, 5, 31])
+        #expect(Array(request.bytes) == [0x09, 0x02, 0x02, 0x05, 0x01, 0x80, 0x00, 0x00, 0x36])
+        #expect(Array(BMAP.Request.allModes.bytes) == [0x1F, 0x01, 0x05, 0x00])
+    }
+
     @Test func decodesPacketsSplitAcrossReads() {
         var decoder = BMAP.Decoder()
         #expect(decoder.append(Data([0x02, 0x02, 0x03])).isEmpty)

@@ -17,7 +17,7 @@ struct HeadphoneStoreTests {
     @Test func loadsTheHeadphoneState() async throws {
         let store = await store()
         let state = try #require(store.state)
-        #expect(state.noiseModes == [.quiet, .aware])
+        #expect(state.noiseModes.map(\.name) == ["Quiet", "Aware", "Focus"])
         #expect(state.devices.filter(\.isConnected).count == 2)
     }
 

@@ -37,6 +37,24 @@ final class Link: NSObject, IOBluetoothRFCOMMChannelDelegate {
         inbox += decoder.append(Data(bytes: dataPointer, count: dataLength))
     }
 
+    /// Sends a request and keeps everything that arrives for a while.
+    @MainActor
+    func collect(_ request: BMAP.Request?, for seconds: TimeInterval, each: (BMAP.Packet) -> Void) {
+        var shown = 0
+        inbox.removeAll()
+        if let request, let channel {
+            var bytes = [UInt8](request.bytes)
+            _ = channel.writeSync(&bytes, length: UInt16(bytes.count))
+        }
+        _ = pump(for: seconds) {
+            while shown < inbox.count {
+                each(inbox[shown])
+                shown += 1
+            }
+            return false
+        }
+    }
+
     @MainActor
     func ask(_ request: BMAP.Request) -> BMAP.Packet? {
         guard let channel else { return nil }
@@ -122,12 +140,39 @@ func probe() -> Int32 {
             continue
         }
         say("Channel \(id) speaks BMAP")
+        if CommandLine.arguments.contains("--listen") {
+            listen(link)
+            return 0
+        }
         report(link, firmware: firmware)
         _ = link.channel?.close()
         return checkDriver()
     }
     say("No channel answered.")
     return 1
+}
+
+/// Lists the listening modes, then prints what the headphones say unprompted.
+@MainActor
+func listen(_ link: Link) {
+    link.collect(.allModes, for: 4) { packet in
+        if packet.block == 31, packet.function == 6, packet.payload.count >= 47 {
+            let bytes = [UInt8](packet.payload)
+            let name = String(decoding: bytes[6..<38].prefix { $0 != 0 }, as: UTF8.self)
+            say("slot \(bytes[0]) prompt \(bytes[1]),\(bytes[2]) editable \(bytes[3]) configured \(bytes[4]) name \(name)")
+        } else {
+            say("modes: [\(packet.block).\(packet.function)] \(packet.operator) [\(hex(packet.payload))]")
+        }
+    }
+    let began = Date()
+    func show(_ packet: BMAP.Packet) {
+        say(String(format: "%5.1fs ", Date().timeIntervalSince(began))
+            + "[\(packet.block).\(packet.function)] \(packet.operator) [\(hex(packet.payload))]")
+    }
+    say("subscribing")
+    link.collect(.subscribe(toBlocks: [1, 2, 4, 5, 31]), for: 1, each: show)
+    say("listening: press the mode button now")
+    link.collect(nil, for: 45, each: show)
 }
 
 /// Exercises the same driver the app uses.
@@ -146,7 +191,7 @@ func checkDriver() -> Int32 {
     say(String(format: "driver: read took %.1fs", Date().timeIntervalSince(began)))
     switch outcome {
     case .success(let state):
-        say("driver: \(state.name), battery \(state.batteryPercent ?? -1)%, mode \(state.noiseMode?.rawValue ?? "custom")")
+        say("driver: \(state.name), battery \(state.batteryPercent ?? -1)%, mode \(state.noiseMode?.name ?? "custom")")
         for device in state.devices {
             say("driver: \(device.name) connected=\(device.isConnected) thisMac=\(device.isThisMac) kind=\(device.kind)")
         }
@@ -203,12 +248,12 @@ func testModeSwitch() -> Int32 {
                 return
             }
             let other: NoiseMode = original == .quiet ? .aware : .quiet
-            say("mode test: now \(original.rawValue), switching to \(other.rawValue)")
+            say("mode test: now \(original.name), switching to \(other.name)")
             try await driver.setNoiseMode(other)
-            say("mode test: headphones report \(try await driver.state().noiseMode?.rawValue ?? "custom")")
+            say("mode test: headphones report \(try await driver.state().noiseMode?.name ?? "custom")")
             try await Task.sleep(for: .seconds(5))
             try await driver.setNoiseMode(original)
-            say("mode test: restored, headphones report \(try await driver.state().noiseMode?.rawValue ?? "custom")")
+            say("mode test: restored, headphones report \(try await driver.state().noiseMode?.name ?? "custom")")
             outcome = 0
         } catch {
             say("mode test failed: \(error)")

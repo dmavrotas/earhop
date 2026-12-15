@@ -3,16 +3,20 @@ import Foundation
 
 extension NoiseMode {
     var title: String {
-        switch self {
-        case .quiet: String(localized: "Quiet")
-        case .aware: String(localized: "Aware")
-        }
+        String(localized: String.LocalizationValue(name))
     }
 
     var symbol: String {
-        switch self {
-        case .quiet: "person.fill"
-        case .aware: "person.wave.2.fill"
+        switch name {
+        case "Quiet": "person.fill"
+        case "Aware": "person.wave.2.fill"
+        case "Focus": "scope"
+        case "Music": "music.note"
+        case "Commute": "tram.fill"
+        case "Work": "briefcase.fill"
+        case "Home": "house.fill"
+        case "Sleep": "moon.fill"
+        default: "slider.horizontal.3"
         }
     }
 }

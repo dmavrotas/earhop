@@ -11,6 +11,7 @@ public final class BoseLink: NSObject, BMAPTransport {
     private var channel: ChannelHandle?
     private var decoder = BMAP.Decoder()
     private var router = BMAP.ReplyRouter()
+    private var parts: [BMAP.Packet] = []
     private let reply = Waiter<BMAP.Packet>()
     private let opening = Waiter<Void>()
     private var openingChannel: IOBluetoothRFCOMMChannel?
@@ -29,8 +30,16 @@ public final class BoseLink: NSObject, BMAPTransport {
         return stream
     }
 
-    /// One request is on the wire at a time.
     public func ask(_ request: BMAP.Request) async throws -> BMAP.Packet {
+        try await exchange(request).reply
+    }
+
+    public func askAll(_ request: BMAP.Request) async throws -> [BMAP.Packet] {
+        try await exchange(request).parts
+    }
+
+    /// One request is on the wire at a time.
+    private func exchange(_ request: BMAP.Request) async throws -> Answer {
         let previous = lastExchange
         let exchange = Task {
             await previous?.value
@@ -53,14 +62,16 @@ public final class BoseLink: NSObject, BMAPTransport {
         }
     }
 
-    private func perform(_ request: BMAP.Request) async throws -> BMAP.Packet {
+    private func perform(_ request: BMAP.Request) async throws -> Answer {
         try Task.checkCancellation()
         let channel = try await openChannel()
         defer { router.abandon() }
-        return try await reply.wait(for: .seconds(2)) {
+        let final = try await reply.wait(for: .seconds(2)) {
+            parts = []
             router.expect(request)
             write(request.bytes, to: channel)
         }
+        return Answer(reply: final, parts: parts)
     }
 
     private func write(_ data: Data, to channel: IOBluetoothRFCOMMChannel) {
@@ -74,6 +85,12 @@ public final class BoseLink: NSObject, BMAPTransport {
             drop()
             reply.finish(.failure(DriverError.notConnected))
         }
+    }
+
+    /// So that changes made on the headphones are reported. Only the blocks the app
+    /// shows (battery, devices, listening modes), so it is not woken for anything else.
+    private func subscribe(_ channel: IOBluetoothRFCOMMChannel) {
+        write(BMAP.Request.subscribe(toBlocks: [2, 4, 31]).bytes, to: channel)
     }
 
     private func drop() {
@@ -108,6 +125,9 @@ public final class BoseLink: NSObject, BMAPTransport {
                     let handle = ChannelHandle(openingChannel)
                     channel = handle
                     self.openingChannel = nil
+                    subscribe(handle.raw)
+                    // A failed write drops the channel; don't hand back a closing one.
+                    guard channel === handle else { throw DriverError.notConnected }
                     return handle.raw
                 }
             } catch is DriverError {
@@ -174,6 +194,11 @@ public final class BoseLink: NSObject, BMAPTransport {
     }
 }
 
+private struct Answer: Sendable {
+    let reply: BMAP.Packet
+    let parts: [BMAP.Packet]
+}
+
 extension BoseLink: @preconcurrency IOBluetoothRFCOMMChannelDelegate {
     public func rfcommChannelOpenComplete(_ rfcommChannel: IOBluetoothRFCOMMChannel!, status error: IOReturn) {
         guard rfcommChannel === openingChannel else { return }
@@ -187,6 +212,7 @@ extension BoseLink: @preconcurrency IOBluetoothRFCOMMChannelDelegate {
         for packet in decoder.append(Data(bytes: dataPointer, count: dataLength)) {
             switch router.route(packet) {
             case .reply: reply.finish(.success(packet))
+            case .part: parts.append(packet)
             case .news: notify()
             case .ignored: break
             }

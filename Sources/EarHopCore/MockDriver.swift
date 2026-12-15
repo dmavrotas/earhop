@@ -18,7 +18,7 @@ public actor MockDriver: HeadphoneDriver {
         current = HeadphoneState(
             name: "Bose \(scenario.rawValue)",
             batteryPercent: 72,
-            noiseModes: [.quiet, .aware],
+            noiseModes: [.quiet, .aware, NoiseMode(id: 2, name: "Focus")],
             noiseMode: .quiet,
             spatialAudio: scenario == .quietComfortUltra ? .off : nil,
             volume: 0.55,
