@@ -10,7 +10,7 @@ Needs macOS 15 or later and Xcode 16 or later.
 
 ```sh
 swift test
-./scripts/build-app.sh && open build/EarHop.app
+./scripts/install.sh   # builds, copies to /Applications and opens it
 ```
 
 ## Scope
